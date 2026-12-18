@@ -1,39 +1,48 @@
 # Eigenfaces — Breast Cancer Classification
 
-Proiect academic de matematică aplicată, bazat pe algoritmul **Eigenfaces** și pe analiza componentelor principale (PCA). Obiectivul este dezvoltarea unui algoritm de clasificare probabilistică a imaginilor, pornind de la recunoașterea facială și extinzând principiile matematice către analiza imaginilor medicale.
+Cum putem folosi matematica din spatele recunoașterii faciale pentru a analiza imagini medicale?
 
-Obiectivul medical al proiectului este clasificarea imaginilor ecografice mamare în două categorii: malign și benign. Pentru antrenarea și evaluarea algoritmilor utilizăm baza de date BreastMNIST.
+Am pornit de la algoritmul **Eigenfaces**, care identifică principalele diferențe dintre fotografiile faciale. Am adaptat apoi această idee pentru a clasifica imagini ecografice mamare din baza de date **BreastMNIST**: imagini maligne și imagini normale sau benigne.
+
+Scopul nu este doar să obțin o clasificare, ci și să aflu cu ce probabilitate modelul consideră că o imagine aparține unei anumite clase.
 
 ## Obiective
 
-- Implementarea algoritmului Eigenfaces prin operații de algebră liniară.
-- Reducerea dimensionalității prin PCA și optimizarea calculului vectorilor proprii.
-- Implementarea clasificatorilor KNN, KNN ponderat și regresie logistică.
-- Estimarea și calibrarea probabilităților de apartenență la clase.
-- Adaptarea modelelor la date medicale dezechilibrate și evaluarea performanței lor.
+- Să înțeleg și să implementez algoritmul Eigenfaces.
+- Să reprezint imaginile prin cât mai puține numere, păstrând principalele lor caracteristici.
+- Să compar mai multe metode de clasificare: KNN, KNN ponderat și regresie logistică.
+- Să verific cât de bune sunt probabilitățile oferite de modele.
+- Să adaptez algoritmii la particularitățile imaginilor medicale.
 
-Algoritmii de PCA, clasificare, optimizare și calibrare sunt construiți în Python, folosind NumPy pentru operațiile numerice și de algebră liniară, inclusiv descompunerea spectrală. Scikit-learn este utilizat în faza I pentru încărcarea și împărțirea datelor, nu pentru implementarea acestor algoritmi.
+**Partea matematică este implementată în Python, nu prin apelarea unor algoritmi de machine learning deja construiți.** Am folosit NumPy pentru calculele cu vectori și matrice, inclusiv pentru determinarea valorilor și vectorilor proprii. Scikit-learn a fost folosit în prima fază doar pentru încărcarea și împărțirea datelor.
 
-## Faza I — Fundamentarea matematică: Eigenfaces
+## Faza I — Cum funcționează Eigenfaces
 
 ### 1. Analiza componentelor principale (PCA)
 
-Fiecare imagine este transformată într-un vector coloană $x_i \in \mathbb{R}^m$, unde $m$ este numărul pixelilor. Pentru $n$ imagini de antrenament, calculăm imaginea medie și matricea imaginilor centrate:
+O imagine de 64 × 64 pixeli poate fi descrisă prin 4.096 de numere. PCA ne permite să o descriem prin mult mai puține, fără să pierdem prea mult din variația imaginilor.
+
+Mai întâi, transformăm fiecare imagine într-un vector coloană $x_i \in \mathbb{R}^m$, unde $m$ este numărul pixelilor. Din cele $n$ imagini calculăm imaginea medie $\mu$, apoi o scădem din fiecare imagine pentru a vedea prin ce diferă acestea față de medie:
 
 $$
 \mu=\frac{1}{n}\sum_{i=1}^{n} x_i,\qquad
 B=[x_1-\mu\;\;\cdots\;\;x_n-\mu].
 $$
 
-Matricea de covarianță descrie variația comună a intensităților pixelilor:
+Calculăm apoi matricea de covarianță, care ne arată ce pixeli tind să varieze împreună:
 
 $$
 C=\frac{BB^T}{n-1}.
 $$
 
-Vectorii proprii ai matricei $C$ reprezintă direcțiile principale de variație ale imaginilor (Eigenfaces), iar valorile proprii asociate cuantifică dispersia pe fiecare direcție.
+Din matricea de covarianță obținem:
 
-Când numărul de pixeli este mult mai mare decât numărul imaginilor, calculăm vectorii proprii prin matricea Gram, de dimensiune $n\times n$, în loc de $m\times m$:
+- **Vectorii proprii:** ne arată principalele tipare prin care imaginile diferă.
+- **Valorile proprii:** ne arată cât de mult variază imaginile conform fiecărui tipar.
+
+Vectorii proprii pot fi reprezentați și sub formă de imagini, numite Eigenfaces.
+
+Calculul direct al vectorilor proprii poate fi dificil pentru imagini mari. Dacă avem mult mai mulți pixeli decât imagini, folosim o matrice mai mică, numită **matricea Gram**. În loc să lucrăm cu o matrice de dimensiune $m\times m$, lucrăm cu una de dimensiune $n\times n$ și reconstruim vectorii proprii:
 
 $$
 L=\frac{B^TB}{n-1},\qquad
@@ -42,41 +51,43 @@ Lu_i=\lambda_i u_i
 v_i=\frac{Bu_i}{\lVert Bu_i\rVert_2},\quad \lambda_i>0.
 $$
 
-Păstrăm primii $k$ vectori proprii, ordonați descrescător după valorile proprii, și construim baza ortonormată $W$. Reprezentarea redusă a unei imagini devine:
+Păstrăm doar cei $k$ vectori proprii care explică cea mai multă variație și îi așezăm în matricea $W$. Proiectăm fiecare imagine în noua bază:
 
 $$
 z=W^T(x-\mu).
 $$
 
-Proporția variației păstrate este dată de:
+Pentru a vedea cât din variația inițială am păstrat, calculăm:
 
 $$
 r_k=\frac{\sum_{i=1}^{k}\lambda_i}{\sum_{i=1}^{m}\lambda_i}.
 $$
 
-Astfel, imaginile pot fi comparate într-un spațiu cu mult mai puține dimensiuni.
+De exemplu, putem compara imaginile folosind doar 40 de coordonate, în loc de 4.096. Această reprezentare mai simplă va fi folosită de algoritmii de clasificare.
 
 ### 2. Clasificarea probabilistică
 
-**K-Nearest Neighbors (KNN)** — identifică cei mai apropiați $q$ vecini prin distanța euclidiană în spațiul PCA. Probabilitatea estimată pentru o clasă este proporția vecinilor care îi aparțin.
+După PCA, vrem să aflăm cărei clase îi aparține o imagine nouă. Am implementat trei metode.
 
-**KNN ponderat** — acordă o importanță mai mare vecinilor apropiați. Pentru o clasă $c$:
+**K-Nearest Neighbors (KNN)** caută cele mai asemănătoare $q$ imagini cunoscute, folosind distanța euclidiană. Dacă trei dintre cei cinci vecini aparțin unei clase, modelul îi atribuie acelei clase o probabilitate estimată de 60%.
+
+**KNN ponderat** pornește de la aceeași idee, dar acordă mai multă importanță vecinilor aflați la distanțe mai mici. Ponderile și probabilitatea clasei $c$ se calculează astfel:
 
 $$
 w_i=\frac{1}{(d_i+\varepsilon)^\alpha},\qquad
 \hat p_c=\frac{\sum_{i=1}^{q}w_i\,\mathbf{1}_{\{y_i=c\}}}{\sum_{i=1}^{q}w_i}.
 $$
 
-Parametrul $\alpha$ controlează influența distanțelor; pentru $\alpha=0$ obținem KNN simplu.
+Cu cât $\alpha$ este mai mare, cu atât contează mai mult vecinii apropiați. Pentru $\alpha=0$, toți vecinii au aceeași pondere și revenim la KNN simplu.
 
-**Regresia logistică multiclasa** — calculează scorurile claselor prin combinații liniare ale caracteristicilor PCA și le transformă în probabilități prin Softmax:
+**Regresia logistică** învață câtă importanță să acorde fiecărei coordonate obținute prin PCA. Ea calculează un scor pentru fiecare clasă, iar funcția Softmax transformă scorurile în probabilități între 0 și 1, cu suma egală cu 1:
 
 $$
 s_c=\theta_c^Tz+b_c,\qquad
 p_c=\frac{e^{s_c}}{\sum_j e^{s_j}}.
 $$
 
-Coeficienții sunt determinați prin Gradient Descent, minimizând funcția Cross-Entropy:
+Pentru a învăța coeficienții, folosim **Gradient Descent**. Pornim de la coeficienți inițiali și îi ajustăm pas cu pas, astfel încât modelul să facă predicții mai bune. Funcția Cross-Entropy măsoară pierderea pe care vrem să o reducem:
 
 $$
 J=-\frac{1}{n}\sum_{i=1}^{n}\ln p_{i,y_i},\qquad
@@ -85,21 +96,25 @@ $$
 
 ### 3. Calibrarea probabilităților
 
-Folosim **Temperature Scaling** pentru a ajusta încrederea modelului logistic fără a schimba ordinea scorurilor claselor:
+Un model poate clasifica bine imaginile, dar poate fi prea sigur sau prea nesigur de răspunsurile sale. Dacă oferă în mod repetat o încredere de 80%, ne dorim să aibă dreptate în aproximativ 80% dintre acele cazuri.
+
+Pentru aceasta folosim **Temperature Scaling**: împărțim scorurile regresiei logistice la o temperatură $T$ înainte de Softmax. Astfel, schimbăm probabilitățile fără să schimbăm clasa prezisă:
 
 $$
 p_c(T)=\frac{e^{s_c/T}}{\sum_j e^{s_j/T}},\qquad T>0.
 $$
 
-Temperatura este aleasă prin minimizarea Log Loss pe un set separat de calibrare. Folosim trei indicatori, pentru care valorile mai mici sunt preferabile:
+Dacă $T>1$, modelul devine mai puțin sigur, iar dacă $0<T<1$, devine mai sigur. Alegem temperatura care oferă cel mai mic Log Loss pe un set separat de calibrare.
 
-- **Log Loss**: penalizează probabilitățile mici atribuite claselor reale (aceeași formulă ca Cross-Entropy).
-- **Brier Score**: măsoară eroarea pătratică a distribuției estimate, $BS=\frac{1}{n}\sum_i\sum_c(p_{ic}-y_{ic})^2$.
-- **ECE**: măsoară diferența medie ponderată dintre încrederea modelului și acuratețea observată în intervalele de încredere, $ECE=\sum_j\frac{n_j}{n}|acc_j-conf_j|$.
+Cum verificăm dacă probabilitățile s-au îmbunătățit? Folosim trei indicatori (cu cât sunt mai mici, cu atât mai bine):
+
+- **Log Loss:** penalizează puternic modelul atunci când greșește și este foarte sigur de răspunsul greșit.
+- **Brier Score:** calculează cât de mult diferă probabilitățile de rezultatele reale, $BS=\frac{1}{n}\sum_i\sum_c(p_{ic}-y_{ic})^2$.
+- **ECE:** compară încrederea modelului cu proporția predicțiilor corecte, $ECE=\sum_j\frac{n_j}{n}|acc_j-conf_j|$.
 
 ### 4. Rezultate pe Olivetti Faces
 
-Baza de date conține 400 de imagini de 64 × 64 pixeli, aparținând unui număr de 40 de persoane.
+Am testat mai întâi algoritmul pe Olivetti Faces: 400 de fotografii de 64 × 64 pixeli, cu 40 de persoane. Am urmărit câte imagini sunt recunoscute corect și cât de mult putem simplifica reprezentarea lor.
 
 | Experiment | Rezultat |
 |---|---:|
@@ -110,7 +125,7 @@ Baza de date conține 400 de imagini de 64 × 64 pixeli, aparținând unui numă
 | KNN ponderat optimizat ($q=5$, $\alpha=3$) | 93,75% acuratețe pe validare |
 | Regresie logistică optimizată ($\eta=0,05$, 1.500 iterații) | 91,25% acuratețe pe validare |
 
-Într-un experiment separat de calibrare a regresiei logistice, cu o nouă împărțire a datelor, temperatura optimă a fost $T=0,4786$.
+Într-un experiment separat, cu o nouă împărțire a datelor, am calibrat regresia logistică. Temperatura aleasă a fost $T=0,4786$.
 
 | Indicator | Înainte | După calibrare |
 |---|---:|---:|
@@ -119,46 +134,53 @@ Baza de date conține 400 de imagini de 64 × 64 pixeli, aparținând unui numă
 | Brier Score (multiclasa) | 0,0866 | 0,0578 |
 | ECE | 0,1371 | 0,0379 |
 
-Rezultatele celor două experimente cu împărțiri diferite nu reprezintă comparații directe. Experimentul arată că reducerea dimensionalității și calibrarea sunt utile pe datele faciale utilizate.
+Am observat că 40 de componente au fost suficiente pentru a obține cea mai bună acuratețe pe validare dintre valorile testate, iar calibrarea a îmbunătățit probabilitățile fără să schimbe acuratețea. Experimentele au folosit împărțiri diferite ale datelor, așa că rezultatele nu pot fi comparate direct.
 
 ## Faza II — Clasificarea imaginilor ecografice mamare
 
-Utilizăm **BreastMNIST**, un set de 780 de imagini ecografice mamare în tonuri de gri, la rezoluția de 64 × 64. Problema este binară: clasa 0 — normal/benign, clasa 1 — malign. PCA și clasificatorii implementați în faza I sunt reutilizați, cu următoarele adaptări matematice.
+În a doua parte am folosit aceiași algoritmi pe **BreastMNIST**, o bază de date cu 780 de imagini ecografice mamare, de 64 × 64 pixeli, în tonuri de gri.
 
-| Tehnică | Motivație și adaptare |
+De data aceasta nu mai recunoaștem persoane, ci avem două clase:
+
+- **0:** normal sau benign;
+- **1:** malign.
+
+Prima problemă observată a fost că modelele identificau prea puține imagini maligne. În plus, KNN oferea uneori probabilități extreme, de 0% și 100%. Am adaptat algoritmii astfel:
+
+| Tehnică | De ce am folosit-o |
 |---|---|
-| Regresie logistică ponderată | Compensarea dezechilibrului claselor prin ponderarea observațiilor maligne: $w_1=(n_0/n_1)^\gamma$, cu $w_0=1$. |
-| Regularizare L2 | Penalizarea coeficienților mari prin adăugarea termenului $\frac{\lambda}{2}\lVert\Theta\rVert_F^2$ la funcția de pierdere. |
-| Rată de învățare bazată pe curbura funcției | Alegerea pasului Gradient Descent folosind valoarea proprie maximă a matricei Gram ponderate și extinse. |
-| Corecția termenului liber | Compensarea aproximativă a efectului ponderării claselor prin $b_1\leftarrow b_1-\ln(w_1)$. |
-| Netezirea probabilităților KNN | Evitarea valorilor extreme prin combinarea probabilității KNN cu probabilitatea a priori $\pi$ a malignității din antrenament. |
-| Grid Search propriu | Testarea a 135 de configurații ale PCA și clasificatorilor. Selectarea prin maximizarea ROC-AUC și, în caz de egalitate, minimizarea Log Loss. |
-| Optimizarea pragului decizional | Selectarea pragului care maximizează Balanced Accuracy pe setul de validare. |
+| Regresie logistică ponderată | Avem mai puține imagini maligne, așa că le acordăm mai multă importanță în timpul antrenării: $w_1=(n_0/n_1)^\gamma$, cu $w_0=1$. |
+| Regularizare L2 | Încercăm să evităm supraînvățarea prin penalizarea coeficienților foarte mari, adăugând $\frac{\lambda}{2}\lVert\Theta\rVert_F^2$ la pierdere. |
+| Rată de învățare calculată matematic | În loc să alegem experimental cât de mare este fiecare pas Gradient Descent, îl calculăm folosind valoarea proprie maximă a matricei Gram ponderate și extinse. |
+| Corecția termenului liber | Încercăm să compensăm schimbarea probabilităților produsă de ponderarea claselor: $b_1\leftarrow b_1-\ln(w_1)$. |
+| Netezirea probabilităților KNN | Evităm probabilitățile de 0% și 100% folosind și proporția imaginilor maligne din setul de antrenament ($\pi$). |
+| Grid Search propriu | Testăm 135 de combinații de parametri și alegem modelele cu cel mai bun ROC-AUC, apoi cu cel mai mic Log Loss în caz de egalitate. |
+| Optimizarea pragului de clasificare | Testăm și alte praguri în loc de 50%, pentru a găsi un echilibru mai bun între identificarea imaginilor maligne și a celor non-maligne. |
 
-În regresia logistică ponderată, funcția de pierdere devine:
+În regresia logistică, noua funcție de pierdere ține cont atât de importanța fiecărei imagini, cât și de penalizarea coeficienților mari:
 
 $$
 J=-\frac{\sum_i w_{y_i}\ln p_{i,y_i}}{\sum_i w_{y_i}}
 +\frac{\lambda}{2}\lVert\Theta\rVert_F^2.
 $$
 
-Rata de învățare este calculată ca $\eta=1/(0,5\lambda_{\max}(G)+\lambda)$, unde $G$ este matricea Gram ponderată a caracteristicilor PCA extinse cu termenul liber.
+Pentru a alege mărimea pașilor Gradient Descent, folosim formula $\eta=1/(0,5\lambda_{\max}(G)+\lambda)$, unde $G$ este matricea Gram ponderată, construită din coordonatele PCA și o coloană de 1 pentru termenul liber.
 
-Pentru KNN am obținut probabilitatea netezită:
+În KNN, combinăm rezultatul vecinilor cu proporția imaginilor maligne din antrenament. Parametrul $\beta$ stabilește cât de mult contează această proporție:
 
 $$
 p_{final}=\frac{q\,p_{KNN}+\beta\pi}{q+\beta}.
 $$
 
-Pentru clasificare, folosim un prag $\tau$ astfel încât $\hat y=1$ dacă $p_{final}\geq\tau$. Reducerea pragului poate crește sensibilitatea în detrimentul specificității.
+Dacă probabilitatea estimată de malignitate depășește sau este egală cu pragul $\tau$, modelul clasifică imaginea drept malignă ($\hat y=1$). Un prag mai mic poate ajuta la identificarea mai multor imagini maligne, dar poate duce și la clasificarea greșită a mai multor imagini benigne.
 
-Criteriul de alegere a pragului acordă importanță egală celor două clase:
+Alegem pragul pe baza **Balanced Accuracy**, media dintre sensibilitate (proporția imaginilor maligne identificate corect) și specificitate (proporția imaginilor non-maligne identificate corect). Astfel, ambele clase contează la fel:
 
 $$
 \mathrm{Balanced\ Accuracy}=\frac{\mathrm{Sensibilitate}+\mathrm{Specificitate}}{2}.
 $$
 
-### Configurațiile selectate pe validare
+### Ce parametri am ales pe setul de validare
 
 | Parametru | Regresie logistică | KNN ponderat |
 |---|---:|---:|
@@ -173,7 +195,7 @@ $$
 
 ### Rezultate pe BreastMNIST
 
-Evaluarea folosește setul oficial de testare (156 de imagini, dintre care 42 maligne).
+Am comparat modelele pe 156 de imagini din setul oficial de testare, dintre care 42 maligne. Pe lângă acuratețe, sensibilitate și specificitate, am urmărit ROC-AUC (cât de bine separă modelul clasele) și indicatorii de evaluare a probabilităților.
 
 | Indicator | Logistică inițială calibrată | Logistică optimizată (prag 0,33) | KNN optimizat (prag 0,50) | KNN optimizat (prag 0,17) |
 |---|---:|---:|---:|---:|
@@ -187,7 +209,9 @@ Evaluarea folosește setul oficial de testare (156 de imagini, dintre care 42 ma
 | ECE ↓ | 0,0707 | 0,0469 | **0,0320** | **0,0320** |
 | Fals negative | 26 | 19 | 24 | **7** |
 
-KNN optimizat, la pragul 0,17, identifică 35 dintre cele 42 de imagini maligne. Față de regresia logistică inițială calibrată, numărul de fals negative scade de la 26 la 7, însă fals pozitivele cresc de la 8 la 43. Pragul nu modifică probabilitățile, motiv pentru care ROC-AUC, Log Loss, Brier Score și ECE (bazat pe clasa cu probabilitate maximă) rămân identice pentru cele două praguri KNN.
+**Ce am obținut?** La pragul 0,17, KNN optimizat a identificat 35 dintre cele 42 de imagini maligne. Numărul imaginilor maligne clasificate greșit a scăzut de la 26 (regresia logistică inițială calibrată) la 7. În schimb, numărul imaginilor benigne sau normale clasificate greșit a crescut de la 8 la 43.
+
+Acest rezultat arată de ce nu ne putem baza doar pe acuratețe. Alegerea pragului depinde de echilibrul pe care vrem să îl obținem între cele două tipuri de erori. Schimbarea pragului modifică doar decizia de clasificare, nu probabilitățile calculate; de aceea ROC-AUC, Log Loss, Brier Score și ECE (calculat din clasa cu probabilitate maximă) sunt identice pentru cele două praguri KNN.
 
 ## Structura proiectului
 
@@ -209,10 +233,10 @@ KNN optimizat, la pragul 0,17, identifică 35 dintre cele 42 de imagini maligne.
 Instalează dependențele necesare experimentelor:
 
 ```bash
-python -m pip install numpy matplotlib scikit-learn joblib
+python -m pip install -r requirements.txt
 ```
 
-Descarcă [BreastMNIST 64 × 64](https://zenodo.org/records/10519652/files/breastmnist_64.npz?download=1) și salvează fișierul în `data/breastmnist_64.npz`.
+Creează folderul `data/`. Descarcă [BreastMNIST 64 × 64](https://zenodo.org/records/10519652/files/breastmnist_64.npz?download=1) și salvează fișierul în `data/breastmnist_64.npz`.
 
 ```bash
 python demo_sintetic.py
@@ -228,9 +252,11 @@ python optimizare_medicala.py
 
 ## Concluzii și limite
 
-Proiectul demonstrează cum conceptele de algebră liniară, statistică, probabilități și optimizare pot fi combinate într-un algoritm de clasificare a imaginilor. Reducerea dimensionalității nu garantează automat separarea claselor, iar acuratețea singură nu este suficientă pentru evaluarea unui clasificator pe date dezechilibrate.
+Prin acest proiect am urmărit să înțeleg ce se află în spatele algoritmilor de clasificare, nu doar să folosesc modele deja construite. Am aplicat concepte din algebra liniară, statistică și probabilități, mai întâi pe fețe și apoi pe imagini ecografice mamare.
 
-Rezultatele medicale sunt **exploratorii**: setul de testare BreastMNIST a fost utilizat în experimente succesive, iar separarea la nivel de pacient nu a fost verificată independent. Pentru evaluarea capacității de generalizare a modelului la imagini ecografice mamare din alte surse sunt necesare seturi de date independente. Modelul și pragurile prezentate nu sunt validate pentru diagnostic clinic.
+Am observat că mai multe componente PCA nu înseamnă neapărat rezultate mai bune și că un model cu o acuratețe bună poate rata multe imagini maligne. De aceea am analizat și sensibilitatea, specificitatea și calitatea probabilităților oferite.
+
+Proiectul este unul academic. Am folosit același set BreastMNIST de testare în mai multe experimente și nu am verificat independent dacă imaginile aceluiași pacient apar în seturi diferite. Ar fi necesare teste pe alte date pentru a afla cât de bine funcționează modelul în situații noi. **Modelul nu este validat pentru diagnostic medical.**
 
 ## Referințe
 
